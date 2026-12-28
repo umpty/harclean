@@ -23,7 +23,7 @@ export const test = base.extend<object, { origin: string }>({
   page: async ({ page, origin }, use) => {
     const problems: string[] = [];
     page.on('request', (request) => {
-      if (!request.url().startsWith(`${origin}/`)) {
+      if (!request.url().startsWith(`${origin}/`) && !request.url().startsWith(`blob:${origin}/`)) {
         problems.push(`request to ${request.url()}`);
       }
     });
