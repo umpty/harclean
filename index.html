@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types harclean"
     >
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
@@ -30,12 +30,38 @@
       <a href="https://github.com/umpty/harclean">Source</a>
     </header>
     <main class="stage">
-      <h1 class="display" id="title"><output id="greeting" for="name">hello, world</output></h1>
-      <div class="field">
-        <label for="name">Name</label>
-        <input id="name" type="text" maxlength="40" placeholder="world" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" spellcheck="false">
-        <p id="notice" role="status"></p>
+      <h1 class="title">Clean a HAR file</h1>
+      <div class="field drop" id="drop">
+        <label for="file">HAR file</label>
+        <input id="file" type="file" accept=".har,.json,application/json">
+        <p id="state" role="status"></p>
       </div>
+      <section id="result" aria-label="Result" hidden>
+        <h2 id="headline">Result</h2>
+        <p class="final"><a id="download" class="action" href="./" download="clean.har">Download</a></p>
+        <dl id="facts" class="facts"></dl>
+        <div class="group" id="choice-group" hidden>
+          <h3>Kept by your choice</h3>
+          <ul id="choices" class="rows"></ul>
+        </div>
+        <div class="group" id="field-group" hidden>
+          <h3>Hidden by name</h3>
+          <table id="fields">
+            <thead>
+              <tr>
+                <th scope="col">Kind</th>
+                <th scope="col">Name</th>
+                <th scope="col">Values</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="group">
+          <label class="check"><input id="times" type="checkbox"> Keep real times</label>
+        </div>
+      </section>
     </main>
   </body>
 </html>
