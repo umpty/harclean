@@ -171,8 +171,7 @@ td:nth-child(2) {
   font-family: var(--font-code);
 }
 
-td button,
-.rows button {
+:is(td, .rows, .pair) button {
   white-space: nowrap;
   min-block-size: var(--size-4);
   padding: var(--space-1) var(--space-3);
@@ -184,9 +183,19 @@ td button,
   cursor: pointer;
 }
 
-td button:hover,
-.rows button:hover {
+:is(td, .rows, .pair) button:hover {
   background: var(--selected);
+}
+
+:is(td, .rows, .pair) button:active {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+:is(td, .rows, .pair) button:disabled {
+  border-color: var(--disabled);
+  color: var(--disabled);
+  cursor: not-allowed;
 }
 
 .check {
@@ -210,4 +219,26 @@ td button:hover,
   .title {
     font-size: var(--text-title);
   }
+}
+
+.pair {
+  display: flex;
+  gap: var(--space-2);
+}
+
+#confirm-list > li > span:first-child {
+  font-family: var(--font-code);
+}
+
+#confirm-warning {
+  color: var(--danger);
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+.action:active {
+  background: var(--accent-hover);
 }

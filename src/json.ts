@@ -163,7 +163,7 @@ export class Reader {
       !this.rootDone ||
       this.root === undefined
     ) {
-      this.fail('the document ends too early');
+      this.fail('the file is cut off or not complete');
     }
     return this.root;
   }

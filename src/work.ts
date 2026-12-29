@@ -10,11 +10,12 @@ addEventListener('message', async (event: MessageEvent<unknown>) => {
   if (!isAsk(event.data)) {
     return;
   }
-  const { file, choices, reveal } = event.data;
+  const { file, choices, reveal, collect } = event.data;
   try {
     const { output, summary, revealed } = await clean(file.stream(), {
       choices,
       reveal,
+      ...(collect !== undefined && { collect }),
       progress: (bytes) => say({ type: 'progress', bytes }),
     });
     say({ type: 'done', output, summary, revealed: [...revealed] });

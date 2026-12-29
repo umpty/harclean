@@ -1,8 +1,9 @@
-import type { Choices, Field } from './context.ts';
+import type { Choices, Collect, Field } from './context.ts';
 import { type Answer, isAnswer } from './messages.ts';
 import type { Summary } from './run.ts';
-import { trusted } from './trusted.ts';
-import address from './work.ts?worker&url';
+import { looksSecret } from './secret.ts';
+import './trusted.ts';
+import Work from './work.ts?worker&inline';
 
 function find<T extends Element>(selector: string, type: new () => T): T {
   const element = document.querySelector(selector);
@@ -23,6 +24,13 @@ const fieldGroup = find('#field-group', HTMLElement);
 const fieldBody = find('#fields tbody', HTMLTableSectionElement);
 const times = find('#times', HTMLInputElement);
 const download = find('#download', HTMLAnchorElement);
+const finalBox = find('#final', HTMLParagraphElement);
+const confirm = find('#confirm', HTMLElement);
+const confirmTitle = find('#confirm-title', HTMLHeadingElement);
+const confirmList = find('#confirm-list', HTMLUListElement);
+const confirmWarning = find('#confirm-warning', HTMLParagraphElement);
+const confirmKeep = find('#confirm-keep', HTMLButtonElement);
+const confirmCancel = find('#confirm-cancel', HTMLButtonElement);
 
 type Done = Extract<Answer, { readonly type: 'done' }>;
 
@@ -31,6 +39,8 @@ let worker: Worker | undefined;
 let link: string | undefined;
 let keepHeaders: readonly string[] = [];
 let keepQuery: readonly string[] = [];
+let pending: Collect | undefined;
+const kept = new Map<string, readonly string[]>();
 const shown = new Map<number, string>();
 
 const number = new Intl.NumberFormat('en');
@@ -74,12 +84,23 @@ function say(text: string): void {
   state.textContent = text;
 }
 
-function launch(reveal: readonly number[]): void {
+/** Takes the download away at once, so that no result of before a change can be downloaded. */
+function withdraw(): void {
+  if (link !== undefined) {
+    URL.revokeObjectURL(link);
+    link = undefined;
+  }
+  download.removeAttribute('href');
+  finalBox.hidden = true;
+}
+
+function launch(reveal: readonly number[], collect?: Collect): void {
   if (file === undefined) {
     return;
   }
+  withdraw();
   worker?.terminate();
-  const current = new Worker(trusted.createScriptURL(address), { type: 'module' });
+  const current = new Work();
   worker = current;
   current.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (isAnswer(event.data)) {
@@ -88,14 +109,20 @@ function launch(reveal: readonly number[]): void {
   });
   current.addEventListener('error', () => failed('the file could not be read'));
   say('Reading');
-  current.postMessage({ type: 'run', file, choices: choices(), reveal });
+  current.postMessage({
+    type: 'run',
+    file,
+    choices: choices(),
+    reveal,
+    ...(collect !== undefined && { collect }),
+  });
 }
 
 function failed(message: string): void {
   worker?.terminate();
   worker = undefined;
   result.hidden = true;
-  download.removeAttribute('href');
+  withdraw();
   say(message);
 }
 
@@ -135,9 +162,10 @@ function renderFacts(summary: Summary): void {
   const rows = [
     ...row(
       'Kept',
-      `method, status, timings, sizes, ${number.format(summary.keptHeaderValues)} known header values`,
+      `method, status, timings, ${number.format(summary.keptHeaderValues)} known header values`,
     ),
     ...row('Hidden', `${number.format(hidden)} values`),
+    ...row('Sizes', 'rounded up to a power of two'),
     ...row(
       'Equal values',
       summary.commonest.label === 0
@@ -166,12 +194,10 @@ function renderFacts(summary: Summary): void {
 }
 
 function choiceItem(kind: string, name: string, remove: () => void): HTMLElement {
-  return element(
-    'li',
-    '',
-    element('span', `${kind} ${name}`),
-    button('Remove', remove, `${kind} ${name}`),
-  );
+  const values = kept.get(`${kind} ${name}`) ?? [];
+  const secret = values.some((value) => looksSecret(name, value));
+  const text = `${kind} ${name}: ${values.length === 0 ? 'all values' : values.join(', ')}${secret ? ' (looks like a secret)' : ''}`;
+  return element('li', '', element('span', text), button('Remove', remove, `${kind} ${name}`));
 }
 
 function renderChoices(): void {
@@ -179,18 +205,65 @@ function renderChoices(): void {
     ...keepHeaders.map((name) =>
       choiceItem('header', name, () => {
         keepHeaders = keepHeaders.filter((other) => other !== name);
+        kept.delete(`header ${name}`);
         launch([]);
       }),
     ),
     ...keepQuery.map((name) =>
       choiceItem('query', name, () => {
         keepQuery = keepQuery.filter((other) => other !== name);
+        kept.delete(`query ${name}`);
         launch([]);
       }),
     ),
+    ...(times.checked
+      ? [
+          element(
+            'li',
+            '',
+            element('span', 'real times'),
+            button(
+              'Remove',
+              () => {
+                times.checked = false;
+                shown.clear();
+                launch([]);
+              },
+              'real times',
+            ),
+          ),
+        ]
+      : []),
   ];
   choiceList.replaceChildren(...items);
   choiceGroup.hidden = items.length === 0;
+}
+
+function renderConfirm(summary: Summary): void {
+  if (pending === undefined) {
+    confirm.hidden = true;
+    return;
+  }
+  const { kind, name } = pending;
+  const values = summary.collected;
+  confirmTitle.textContent = `Keep ${kind} ${name}`;
+  confirmList.replaceChildren(
+    ...values.map((item) =>
+      element(
+        'li',
+        '',
+        element('span', item.value),
+        element('span', `${item.where}, ${number.format(item.requests)} requests`),
+      ),
+    ),
+  );
+  if (values.length === 0) {
+    confirmList.replaceChildren(element('li', '', element('span', 'no values')));
+  }
+  const secrets = values.filter((item) => looksSecret(name, item.value)).length;
+  confirmWarning.textContent =
+    secrets > 0 ? `${secrets} of ${values.length} values look like a secret` : '';
+  confirm.hidden = false;
 }
 
 function renderField(field: Field): HTMLTableRowElement {
@@ -207,13 +280,11 @@ function renderField(field: Field): HTMLTableRowElement {
       button(
         'Keep',
         () => {
-          if (field.kind === 'header') {
-            keepHeaders = [...new Set([...keepHeaders, original.toLowerCase()])];
-          } else {
-            keepQuery = [...new Set([...keepQuery, original])];
-          }
-          shown.clear();
-          launch([]);
+          pending =
+            field.kind === 'header'
+              ? { kind: 'header', name: original.toLowerCase() }
+              : { kind: 'query', name: original };
+          launch([], pending);
         },
         `${description} everywhere`,
       ),
@@ -228,16 +299,16 @@ function show(answer: Done): void {
   for (const [label, value] of answer.revealed) {
     shown.set(label, value);
   }
-  const name = file?.name.replace(/\.(har|json)$/i, '').replace(/[^\w.-]+/g, '_') || 'trace';
   headline.textContent = `${file?.name ?? ''}   ${number.format(summary.entries)} requests   ${size(summary.bytesIn)} -> ${size(summary.bytesOut)}`;
   if (link !== undefined) {
     URL.revokeObjectURL(link);
   }
   link = URL.createObjectURL(answer.output);
   download.href = link;
-  download.download = `${name}.clean.har`;
+  finalBox.hidden = false;
   renderFacts(summary);
   renderChoices();
+  renderConfirm(summary);
   fieldBody.replaceChildren(...summary.fields.map(renderField));
   fieldGroup.hidden = summary.fields.length === 0;
   result.hidden = false;
@@ -248,6 +319,10 @@ input.addEventListener('change', () => {
   file = input.files?.[0];
   keepHeaders = [];
   keepQuery = [];
+  kept.clear();
+  pending = undefined;
+  times.checked = false;
+  confirm.hidden = true;
   shown.clear();
   result.hidden = true;
   launch([]);
@@ -256,4 +331,29 @@ input.addEventListener('change', () => {
 times.addEventListener('change', () => {
   shown.clear();
   launch([]);
+});
+
+confirmKeep.addEventListener('click', () => {
+  if (pending === undefined) {
+    return;
+  }
+  const { kind, name } = pending;
+  const values = [...confirmList.querySelectorAll('li > span:first-child')].map(
+    (node) => node.textContent ?? '',
+  );
+  kept.set(`${kind} ${name}`, values);
+  if (kind === 'header') {
+    keepHeaders = [...new Set([...keepHeaders, name])];
+  } else {
+    keepQuery = [...new Set([...keepQuery, name])];
+  }
+  pending = undefined;
+  confirm.hidden = true;
+  shown.clear();
+  launch([]);
+});
+
+confirmCancel.addEventListener('click', () => {
+  pending = undefined;
+  confirm.hidden = true;
 });

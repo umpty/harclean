@@ -66,13 +66,14 @@ The page is the update: a reload. Nothing is stored in the browser. A copy can b
 |---|---|
 | The file the person chooses | Read as a stream of UTF-8 text with a strict JSON reader. Limits on depth (64), on one text (16 million characters, longer ones are replaced by their length), on retained lists (20,000). Not understood means an error and no output. |
 | Values inside the file | Never copied. Each place accepts only what a grammar or a fixed list allows. |
-| The page | `connect-src 'none'`, trusted types on, no storage, no inline script. |
+| The page | `connect-src 'none'`, trusted types on, no storage, no inline script. The worker is a blob of the page, which inherits the policy, and the only script address that trusted types accept is a blob of the own origin. |
 | The output | Read again with the same rules (the clean file must be unchanged by cleaning it once more, apart from labels that already are labels). A difference means no output. |
 
 ## Deviations
 
 - Size is a tool but the blueprint is the site blueprint: a page, no server.
 - `test/e2e/site.ts` also accepts `blob:` requests of its own origin: reading a chosen file shows up as one in WebKit.
+- The unit tests also run in Firefox and WebKit. Coverage uses istanbul for that, because the coverage of v8 works only in Chromium. The contrast test of the colours runs in Chromium only, as it needs its protocol to switch the colour scheme.
 - Hosts are not kept as they are, against the example of the idea file: only known words, a known ending and a short list of well known services stay. A host name can name a person or an internal machine.
 
 ## Done

@@ -12,9 +12,10 @@ export default defineConfig((env) =>
         headless: true,
         provider: playwright(),
         screenshotFailures: false,
-        instances: [{ browser: 'chromium' }],
+        instances: [{ browser: 'chromium' }, { browser: 'firefox' }, { browser: 'webkit' }],
       },
       coverage: {
+        provider: 'istanbul',
         enabled: true,
         include: ['src/**/*.ts'],
         reporter: ['text'],

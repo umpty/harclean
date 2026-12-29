@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types harclean"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types default"
     >
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
@@ -38,12 +38,18 @@
       </div>
       <section id="result" aria-label="Result" hidden>
         <h2 id="headline">Result</h2>
-        <p class="final"><a id="download" class="action" href="./" download="clean.har">Download</a></p>
-        <dl id="facts" class="facts"></dl>
+        <p class="final" id="final"><a id="download" class="action" href="./" download="recording-clean.har">Download</a></p>
         <div class="group" id="choice-group" hidden>
           <h3>Kept by your choice</h3>
           <ul id="choices" class="rows"></ul>
         </div>
+        <section class="group" id="confirm" aria-labelledby="confirm-title" hidden>
+          <h3 id="confirm-title">Keep</h3>
+          <ul id="confirm-list" class="rows"></ul>
+          <p id="confirm-warning" role="alert"></p>
+          <p class="pair"><button id="confirm-keep" type="button">Keep</button> <button id="confirm-cancel" type="button">Cancel</button></p>
+        </section>
+        <dl id="facts" class="facts"></dl>
         <div class="group" id="field-group" hidden>
           <h3>Hidden by name</h3>
           <table id="fields">

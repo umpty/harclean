@@ -7,6 +7,15 @@ export type Choices = {
 
 export const noChoices: Choices = { keepHeaders: [], keepQuery: [], realTimes: false };
 
+export type Occurrence = {
+  readonly value: string;
+  readonly where: string;
+  requests: number;
+  last: number;
+};
+
+export type Collect = { readonly kind: 'header' | 'query'; readonly name: string };
+
 export type FieldKind = 'header' | 'query' | 'cookie';
 
 export type Field = {
@@ -63,6 +72,9 @@ export class Context {
   private next = 1;
   private occurrences = new Uint32Array(1024);
   private lastEntry = new Int32Array(1024);
+  readonly collect: Collect | undefined;
+  readonly offers = new Map<string, Occurrence>();
+  place = 'request header';
   private unshared = 0;
   private lastLabel = 0;
 
@@ -71,8 +83,10 @@ export class Context {
       readonly check?: boolean;
       readonly choices?: Choices;
       readonly reveal?: readonly number[];
+      readonly collect?: Collect;
     } = {},
   ) {
+    this.collect = options.collect;
     this.check = options.check ?? false;
     this.choices = options.choices ?? noChoices;
     this.keepHeaders = new Set(this.choices.keepHeaders);
@@ -82,6 +96,28 @@ export class Context {
 
   count(kind: string, by = 1): void {
     this.counts.set(kind, (this.counts.get(kind) ?? 0) + by);
+  }
+
+  /** Notes a value that a choice to keep this name would release, with where it stands. */
+  offer(kind: Collect['kind'], name: string, value: string): void {
+    if (this.collect?.kind !== kind || this.collect.name !== name || this.check) {
+      return;
+    }
+    const id = `${this.place}\u0000${value}`;
+    const known = this.offers.get(id);
+    if (known === undefined) {
+      if (this.offers.size < 200) {
+        this.offers.set(id, {
+          value: value.slice(0, 2000),
+          where: this.place,
+          requests: 1,
+          last: this.entry,
+        });
+      }
+    } else if (known.last !== this.entry) {
+      known.requests += 1;
+      known.last = this.entry;
+    }
   }
 
   keepsHeader(name: string): boolean {

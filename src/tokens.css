@@ -1,3 +1,8 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom · redesign: polish
+ * paper: oklch(0.97 0.005 100) · accent: oklch(0.88 0.17 95) · display: system-ui · body: system-ui
+ * nav: kept · signature: the summary of what was hidden · states: empty, reading, clean, failed
+ * axes: light/grotesk-sans/warm · posture: tool · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: V, kept the template look and its tokens */
 :root {
   color-scheme: light dark;
 

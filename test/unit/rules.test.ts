@@ -129,7 +129,7 @@ describe('headers', () => {
       'text/html, application/json;q=0.9, */*;q=0.8',
       'gzip, deflate, br',
       'no-cache, max-age=600',
-      '1234',
+      '2048',
       'keep-alive',
       'cors',
       'api.example.com:8443',

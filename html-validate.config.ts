@@ -84,7 +84,9 @@ function isStrict(content: string): boolean {
     /^'(none|self)'$/.test(directives.get('base-uri')?.join() ?? '') &&
     directives.get('require-trusted-types-for')?.join() === "'script'" &&
     ['script-src', 'script-src-elem', 'script-src-attr', 'worker-src'].every((name) =>
-      (directives.get(name) ?? []).every((source) => scripts.test(source)),
+      (directives.get(name) ?? []).every(
+        (source) => scripts.test(source) || (name === 'worker-src' && source === 'blob:'),
+      ),
     ) &&
     [...directives.values()].every((sources) =>
       sources.every((source) => source !== '*' && !/^'unsafe-(inline|eval|hashes)'$/.test(source)),

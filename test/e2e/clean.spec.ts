@@ -163,3 +163,60 @@ test('cleans a file that this browser recorded and still opens it', async ({ bro
     rmSync(directory, { recursive: true });
   }
 });
+
+test('the worker that reads the file is held by the same policy', async ({ browser, origin }) => {
+  const page = await browser.newPage({ baseURL: `${origin}/harclean/` });
+  const workers: string[] = [];
+  page.on('worker', (worker) => workers.push(worker.url()));
+  await page.goto('');
+  await page.getByLabel('HAR file').setInputFiles({
+    name: 'a.har',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"log":{"entries":[]}}'),
+  });
+  await expect(page.locator('#result')).toBeVisible();
+  expect(workers).toHaveLength(1);
+  expect(workers[0]).toMatch(/^blob:/);
+
+  const outcome = await page.evaluate(
+    (address) =>
+      new Promise<string>((resolve) => {
+        const code = `fetch(${JSON.stringify(address)}).then(() => postMessage('sent'), () => postMessage('blocked'));`;
+        const worker = new Worker(
+          URL.createObjectURL(new Blob([code], { type: 'text/javascript' })),
+        );
+        worker.addEventListener('message', (event: MessageEvent<string>) => resolve(event.data));
+        worker.addEventListener('error', () => resolve('error'));
+      }),
+    page.url(),
+  );
+  expect(outcome).toBe('blocked');
+  await page.close();
+});
+
+test('a change takes the download away at once and an old link no longer gives a file', async ({
+  page,
+}) => {
+  await page.goto('');
+  await page.getByLabel('HAR file').setInputFiles({
+    name: 'a.har',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      '{"log":{"entries":[{"request":{"url":"https://example.com/","headers":[{"name":"X-Zed","value":"one"}]},"response":{"status":200}}]}}',
+    ),
+  });
+  await expect(page.locator('#result')).toBeVisible();
+  const old = await page.getByRole('link', { name: 'Download' }).getAttribute('href');
+  expect(old).toMatch(/^blob:/);
+  const at = await page.evaluate(() => {
+    document.querySelector<HTMLInputElement>('#times')?.click();
+    return {
+      hidden: document.querySelector<HTMLElement>('#final')?.hidden,
+      link: document.querySelector('#download')?.hasAttribute('href'),
+    };
+  });
+  expect(at).toEqual({ hidden: true, link: false });
+  await expect(page.getByRole('link', { name: 'Download' })).toBeVisible();
+  const fresh = await page.getByRole('link', { name: 'Download' }).getAttribute('href');
+  expect(fresh).not.toBe(old);
+});

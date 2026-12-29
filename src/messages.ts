@@ -1,4 +1,4 @@
-import type { Choices } from './context.ts';
+import type { Choices, Collect } from './context.ts';
 import type { Summary } from './run.ts';
 
 export type Ask = {
@@ -6,6 +6,7 @@ export type Ask = {
   readonly file: File;
   readonly choices: Choices;
   readonly reveal: readonly number[];
+  readonly collect?: Collect;
 };
 
 export type Answer =

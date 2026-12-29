@@ -1,5 +1,12 @@
 import { Cleaner, countDropped, schema, toJson } from './clean.ts';
-import { type Choices, Context, type Field, noChoices } from './context.ts';
+import {
+  type Choices,
+  type Collect,
+  Context,
+  type Field,
+  noChoices,
+  type Occurrence,
+} from './context.ts';
 import { HarError, type Json, Reader } from './json.ts';
 
 export type Summary = {
@@ -16,6 +23,7 @@ export type Summary = {
   readonly unshared: number;
   readonly commonest: { readonly label: number; readonly requests: number };
   readonly fields: readonly Field[];
+  readonly collected: readonly Pick<Occurrence, 'value' | 'where' | 'requests'>[];
   readonly checked: number;
   readonly failures: number;
   readonly notRead: readonly string[];
@@ -30,6 +38,7 @@ export type Result = {
 export type Options = {
   readonly choices?: Choices;
   readonly reveal?: readonly number[];
+  readonly collect?: Collect;
   readonly progress?: (bytes: number) => void;
   readonly signal?: AbortSignal;
   readonly tamper?: (entry: string) => string;
@@ -62,6 +71,7 @@ export async function clean(
   const cx = new Context({
     choices,
     ...(options.reveal !== undefined && { reveal: options.reveal }),
+    ...(options.collect !== undefined && { collect: options.collect }),
   });
   const check = new Context({ check: true, choices });
   const cleaner = new Cleaner(cx);
@@ -178,6 +188,11 @@ export async function clean(
     unshared: cx.sharedBroken,
     commonest: cx.commonest(),
     fields: [...cx.fields.values()].sort((a, b) => b.count - a.count).slice(0, 60),
+    collected: [...cx.offers.values()].map(({ value, where, requests }) => ({
+      value,
+      where,
+      requests,
+    })),
     checked: entries,
     failures: check.failures,
     notRead,
