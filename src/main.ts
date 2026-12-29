@@ -301,6 +301,11 @@ function renderRow(current: Panel, item: Item): HTMLElement {
   if (!item.whole) {
     actions.append(element('span', 'too long to keep'));
   } else {
+    actions.append(
+      cutOff(item, current)
+        ? element('span', 'cut off, open to see')
+        : button('Keep', () => keepThese(current, [item]), 'this value'),
+    );
     if (item.value.length > shortest && !current.opened.has(item)) {
       actions.append(
         button(
@@ -313,11 +318,6 @@ function renderRow(current: Panel, item: Item): HTMLElement {
         ),
       );
     }
-    actions.append(
-      cutOff(item, current)
-        ? element('span', 'cut off, open to see')
-        : button('Keep', () => keepThese(current, [item]), 'this value'),
-    );
   }
   const row = element('li', '', element('span', text), element('span', where), actions);
   row.className = 'value';
@@ -436,6 +436,7 @@ function show(answer: Done): void {
   renderPanel();
   if (panel !== undefined) {
     confirmTitle.focus();
+    confirmTitle.scrollIntoView({ block: 'start' });
   }
   fieldBody.replaceChildren(...summary.fields.map(renderField));
   fieldGroup.hidden = summary.fields.length === 0;
