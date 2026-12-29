@@ -226,8 +226,20 @@ td:nth-child(2) {
   gap: var(--space-2);
 }
 
+#confirm-list > li {
+  display: grid;
+  justify-content: stretch;
+  gap: var(--space-1);
+}
+
 #confirm-list > li > span:first-child {
   font-family: var(--font-code);
+  overflow-wrap: anywhere;
+}
+
+#confirm-list > li > span:nth-child(2) {
+  color: var(--text-muted);
+  font-size: var(--text-small);
 }
 
 #confirm-warning {
@@ -241,4 +253,12 @@ body {
 
 .action:active {
   background: var(--accent-hover);
+}
+
+.trial {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-thin) solid var(--warning);
+  border-radius: var(--radius-small);
+  color: var(--warning);
+  font-size: var(--text-small);
 }

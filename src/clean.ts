@@ -337,12 +337,12 @@ export class Cleaner {
   }
 
   /** The text by which the developer tools show a request that failed, from a fixed list, or a general one. */
-  private failure(status: number, raw: Json | undefined): string | undefined {
+  private failure(raw: Json | undefined): string | undefined {
     if (typeof raw === 'string' && failures.has(raw)) {
       return raw;
     }
     const written = (typeof raw === 'string' && raw !== '') || raw instanceof Oversize;
-    return written || status === 0 ? 'net::ERR_FAILED' : undefined;
+    return written ? 'net::ERR_FAILED' : undefined;
   }
 
   private redirected(address: string): string {
@@ -409,7 +409,7 @@ export class Cleaner {
         : this.body(contentMime, content.get('text'), text(content.get('encoding')) === 'base64');
     const status = count(res.get('status'), 0);
     const redirect = text(res.get('redirectURL'));
-    const failure = this.failure(status, res.get('_error'));
+    const failure = this.failure(res.get('_error'));
     const timings = map2(entry.get('timings'));
     const pageref = this.ordinal(this.pages, entry.get('pageref'), 'page_', /^page_[1-9]\d*$/);
     const connection = this.ordinal(this.connections, entry.get('connection'), 'c', /^c[1-9]\d*$/);
@@ -443,7 +443,8 @@ export class Cleaner {
       },
       response: {
         status: status >= 0 && status <= 999 ? Math.trunc(status) : 0,
-        statusText: statusTexts.get(status) ?? '',
+        statusText:
+          status === 0 ? (failure ?? 'no answer recorded') : (statusTexts.get(status) ?? ''),
         httpVersion:
           responseVersion !== undefined && versions.has(responseVersion)
             ? responseVersion

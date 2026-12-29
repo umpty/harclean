@@ -1,7 +1,9 @@
 /** What a person decided against the default. Each of these is listed before the download. */
+export type Keep = { readonly name: string; readonly values: readonly string[] };
+
 export type Choices = {
-  readonly keepHeaders: readonly string[];
-  readonly keepQuery: readonly string[];
+  readonly keepHeaders: readonly Keep[];
+  readonly keepQuery: readonly Keep[];
   readonly realTimes: boolean;
 };
 
@@ -10,9 +12,16 @@ export const noChoices: Choices = { keepHeaders: [], keepQuery: [], realTimes: f
 export type Occurrence = {
   readonly value: string;
   readonly where: string;
+  readonly length: number;
+  readonly whole: boolean;
   requests: number;
   last: number;
 };
+
+/** The longest value that can be offered whole, how many are stored, and how many characters of them. */
+const longestValue = 20_000;
+const storedValues = 5000;
+const storedCharacters = 4_000_000;
 
 export type Collect = { readonly kind: 'header' | 'query'; readonly name: string };
 
@@ -64,8 +73,10 @@ export class Context {
   failures = 0;
   entry = 0;
   origin: number | undefined;
-  private readonly keepHeaders: ReadonlySet<string>;
-  private readonly keepQuery: ReadonlySet<string>;
+  private readonly keepHeaders: ReadonlyMap<string, ReadonlySet<string>>;
+  private readonly keepQuery: ReadonlyMap<string, ReadonlySet<string>>;
+  private readonly offered = new Set<string>();
+  private storedSize = 0;
   private readonly ids = new Map<string, number>();
   private readonly reveal: ReadonlySet<number>;
   private readonly found = new Map<number, string>();
@@ -89,8 +100,12 @@ export class Context {
     this.collect = options.collect;
     this.check = options.check ?? false;
     this.choices = options.choices ?? noChoices;
-    this.keepHeaders = new Set(this.choices.keepHeaders);
-    this.keepQuery = new Set(this.choices.keepQuery);
+    this.keepHeaders = new Map(
+      this.choices.keepHeaders.map(({ name, values }) => [name, new Set(values)]),
+    );
+    this.keepQuery = new Map(
+      this.choices.keepQuery.map(({ name, values }) => [name, new Set(values)]),
+    );
     this.reveal = new Set(options.reveal ?? []);
   }
 
@@ -103,29 +118,47 @@ export class Context {
     if (this.collect?.kind !== kind || this.collect.name !== name || this.check) {
       return;
     }
-    const id = `${this.place}\u0000${value}`;
+    const id = `${this.place}\u0000${key(value)}`;
     const known = this.offers.get(id);
-    if (known === undefined) {
-      if (this.offers.size < 200) {
-        this.offers.set(id, {
-          value: value.slice(0, 2000),
-          where: this.place,
-          requests: 1,
-          last: this.entry,
-        });
+    if (known !== undefined) {
+      if (known.last !== this.entry) {
+        known.requests += 1;
+        known.last = this.entry;
       }
-    } else if (known.last !== this.entry) {
-      known.requests += 1;
-      known.last = this.entry;
+      return;
+    }
+    if (this.offered.has(id)) {
+      return;
+    }
+    if (this.offered.size < labelLimit) {
+      this.offered.add(id);
+    }
+    const whole = value.length <= longestValue;
+    if (this.offers.size < storedValues && this.storedSize + value.length <= storedCharacters) {
+      const text = whole ? value : value.slice(0, 200);
+      this.storedSize += text.length;
+      this.offers.set(id, {
+        value: text,
+        where: this.place,
+        length: value.length,
+        whole,
+        requests: 1,
+        last: this.entry,
+      });
     }
   }
 
-  keepsHeader(name: string): boolean {
-    return this.keepHeaders.has(name);
+  /** How many different values the name has, also those that were not stored. */
+  get offeredTotal(): number {
+    return this.offered.size;
   }
 
-  keepsQuery(name: string): boolean {
-    return this.keepQuery.has(name);
+  keepsHeader(name: string, value: string): boolean {
+    return this.keepHeaders.get(name)?.has(value) ?? false;
+  }
+
+  keepsQuery(name: string, value: string): boolean {
+    return this.keepQuery.get(name)?.has(value) ?? false;
   }
 
   /** The number of a value, in order of first appearance. Equal values share one. */

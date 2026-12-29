@@ -263,6 +263,9 @@ export type OutEntry = {
     postData?: { text?: string; mimeType: string };
   };
   response: {
+    status: number;
+    statusText: string;
+    _error?: string;
     headers: OutHeader[];
     redirectURL: string;
     content: { text?: string; mimeType: string };

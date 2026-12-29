@@ -23,7 +23,12 @@ export type Summary = {
   readonly unshared: number;
   readonly commonest: { readonly label: number; readonly requests: number };
   readonly fields: readonly Field[];
-  readonly collected: readonly Pick<Occurrence, 'value' | 'where' | 'requests'>[];
+  readonly collected: readonly Pick<
+    Occurrence,
+    'value' | 'where' | 'requests' | 'length' | 'whole'
+  >[];
+  readonly collectedTotal: number;
+  readonly collectedFor: Collect | undefined;
   readonly checked: number;
   readonly failures: number;
   readonly notRead: readonly string[];
@@ -188,11 +193,15 @@ export async function clean(
     unshared: cx.sharedBroken,
     commonest: cx.commonest(),
     fields: [...cx.fields.values()].sort((a, b) => b.count - a.count).slice(0, 60),
-    collected: [...cx.offers.values()].map(({ value, where, requests }) => ({
+    collected: [...cx.offers.values()].map(({ value, where, requests, length, whole }) => ({
       value,
       where,
       requests,
+      length,
+      whole,
     })),
+    collectedTotal: cx.offeredTotal,
+    collectedFor: options.collect,
     checked: entries,
     failures: check.failures,
     notRead,
