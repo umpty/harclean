@@ -220,3 +220,41 @@ test('a change takes the download away at once and an old link no longer gives a
   const fresh = await page.getByRole('link', { name: 'Download' }).getAttribute('href');
   expect(fresh).not.toBe(old);
 });
+
+function tags(values: readonly string[]): { name: string; mimeType: string; buffer: Buffer } {
+  const entries = values.map((value) => ({
+    request: { url: 'https://example.com/' },
+    response: { status: 200, headers: [{ name: 'ETag', value }] },
+  }));
+  return {
+    name: 'a.har',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ log: { entries } })),
+  };
+}
+
+test('the panel opens in view, also on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('');
+  await page
+    .getByLabel('HAR file')
+    .setInputFiles(tags(Array.from({ length: 30 }, (_, index) => `value${index}`)));
+  await expect(page.locator('#result')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep header etag everywhere' }).click();
+  await expect(page.locator('#confirm')).toBeVisible();
+  await expect(page.locator('#confirm-title')).toBeInViewport();
+  await expect(page.locator('#confirm-title')).toBeFocused();
+});
+
+test('a double click on Open only opens', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('');
+  await page.getByLabel('HAR file').setInputFiles(tags([`${'a'.repeat(234)}END`]));
+  await expect(page.locator('#result')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep header etag everywhere' }).click();
+  await page.getByRole('button', { name: 'Open value in full' }).dblclick();
+  await expect(page.locator('#confirm-list')).toContainText('END');
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#choice-group')).toBeHidden();
+  await expect(page.locator('#confirm')).toBeVisible();
+});
