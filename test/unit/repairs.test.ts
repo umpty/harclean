@@ -119,11 +119,9 @@ describe('requests that failed or were blocked', () => {
     expect(await failed({ status: 0, _error: 'something else' })).toMatchObject({
       _error: 'net::ERR_FAILED',
     });
-    expect(await failed({ status: 0, _error: '' })).toMatchObject({
-      status: 0,
-      _error: 'net::ERR_FAILED',
+    expect(await failed({ status: 0, _error: 'something else' })).toMatchObject({
+      statusText: 'net::ERR_FAILED',
     });
-    expect(await failed({ status: 0 })).toMatchObject({ _error: 'net::ERR_FAILED' });
   });
 
   test('add nothing to a request that was answered', async () => {
@@ -185,8 +183,8 @@ describe('what would be kept is offered first', () => {
   test('every distinct value of a header with where it stands and in how many requests', async () => {
     const { summary } = await run(input, { collect: { kind: 'header', name: 'authorization' } });
     expect(summary.collected).toEqual([
-      { value: 'Bearer abc.def', where: 'request header', requests: 2 },
-      { value: 'Basic zzz', where: 'request header', requests: 1 },
+      { value: 'Bearer abc.def', where: 'request header', requests: 2, length: 14, whole: true },
+      { value: 'Basic zzz', where: 'request header', requests: 1, length: 9, whole: true },
     ]);
   });
 
@@ -201,7 +199,13 @@ describe('what would be kept is offered first', () => {
   test('a value of a query, also one that holds an address', async () => {
     const { summary } = await run(input, { collect: { kind: 'query', name: 'next' } });
     expect(summary.collected).toEqual([
-      { value: 'https://example.com/cb?token=xyz', where: 'request address', requests: 1 },
+      {
+        value: 'https://example.com/cb?token=xyz',
+        where: 'request address',
+        requests: 1,
+        length: 32,
+        whole: true,
+      },
     ]);
   });
 
@@ -212,7 +216,13 @@ describe('what would be kept is offered first', () => {
   test('a header with an underscore can be kept', async () => {
     const { text } = await run(
       entries(entry({}, {}, { headers: [{ name: 'X_Api_Key', value: 'kept' }] })),
-      { choices: { keepHeaders: ['x_api_key'], keepQuery: [], realTimes: false } },
+      {
+        choices: {
+          keepHeaders: [{ name: 'x_api_key', values: ['kept'] }],
+          keepQuery: [],
+          realTimes: false,
+        },
+      },
     );
     expect(first(text).request.headers).toEqual([{ name: 'x_api_key', value: 'kept' }]);
   });
@@ -230,5 +240,132 @@ describe('what looks like a secret', () => {
     ['next', '', false],
   ] as const)('%s %s', (name, value, expected) => {
     expect(looksSecret(name, value)).toBe(expected);
+  });
+});
+
+describe('the reason of a request without an answer', () => {
+  const answer = async (response: object): Promise<OutEntry['response']> => {
+    const { text } = await run(entries(entry({}, response)));
+    return first(text).response;
+  };
+
+  test('is also the status text, from the same list', async () => {
+    expect(await answer({ status: 0, _error: 'net::ERR_UNSAFE_PORT' })).toMatchObject({
+      statusText: 'net::ERR_UNSAFE_PORT',
+      _error: 'net::ERR_UNSAFE_PORT',
+    });
+    expect(await answer({ status: 0, _error: 'net::ERR_jan@example.com' })).toMatchObject({
+      statusText: 'net::ERR_FAILED',
+      _error: 'net::ERR_FAILED',
+    });
+  });
+
+  test('says that no answer was recorded when no reason was, and does not guess one', async () => {
+    const response = await answer({ status: 0, _error: '' });
+    expect(response.statusText).toBe('no answer recorded');
+    expect(response).not.toHaveProperty('_error');
+    expect((await answer({ status: 0 })).statusText).toBe('no answer recorded');
+  });
+
+  test('keeps the usual text of an answer that came', async () => {
+    expect((await answer({ status: 404, _error: 'net::ERR_FAILED' })).statusText).toBe('Not Found');
+  });
+
+  test('the second reading refuses a text that is not the reason', async () => {
+    const { clean } = await import('../../src/run.ts');
+    const input = entries(entry({}, { status: 0, _error: 'net::ERR_FAILED' }));
+    await expect(
+      clean(new Blob([input]).stream(), {
+        tamper: (text) => text.replace('"statusText":"net::ERR_FAILED"', '"statusText":"jan"'),
+      }),
+    ).rejects.toThrow('own check');
+  });
+});
+
+describe('what a name offers is all of it, and keeping is by value', () => {
+  const many = (count: number, length = 10): string =>
+    entries(
+      ...Array.from({ length: count }, (_, index) =>
+        entry(
+          {},
+          {},
+          { headers: [{ name: 'X-Api-Key', value: `${String(index).padStart(length, 'k')}` }] },
+        ),
+      ),
+    );
+
+  test('counts every different value, also those that are not stored', async () => {
+    const { summary } = await run(many(6000), { collect: { kind: 'header', name: 'x-api-key' } });
+    expect(summary.collectedTotal).toBe(6000);
+    expect(summary.collected).toHaveLength(5000);
+    expect(summary.collectedFor).toEqual({ kind: 'header', name: 'x-api-key' });
+  });
+
+  test('a few hundred are all there', async () => {
+    const { summary } = await run(many(250), { collect: { kind: 'header', name: 'x-api-key' } });
+    expect(summary.collectedTotal).toBe(250);
+    expect(summary.collected).toHaveLength(250);
+    expect(summary.collected.every((item) => item.whole)).toBe(true);
+  });
+
+  test('a long value is whole up to a limit, and above it is only a start and its length', async () => {
+    const long = `${'a'.repeat(2999)}END`;
+    const huge = 'b'.repeat(30_000);
+    const input = entries(
+      entry(
+        {},
+        {},
+        {
+          headers: [
+            { name: 'X-Long', value: long },
+            { name: 'X-Huge', value: huge },
+          ],
+        },
+      ),
+    );
+    const one = await run(input, { collect: { kind: 'header', name: 'x-long' } });
+    expect(one.summary.collected).toEqual([
+      { value: long, where: 'request header', requests: 1, length: 3002, whole: true },
+    ]);
+    const two = await run(input, { collect: { kind: 'header', name: 'x-huge' } });
+    expect(two.summary.collected[0]).toMatchObject({ length: 30_000, whole: false });
+    expect(two.summary.collected[0]?.value).toHaveLength(200);
+  });
+
+  test('keeps only the values that were chosen, not the others of the same name', async () => {
+    const input = many(3);
+    const { text } = await run(input, {
+      choices: {
+        keepHeaders: [{ name: 'x-api-key', values: ['kkkkkkkkk1'] }],
+        keepQuery: [],
+        realTimes: false,
+      },
+    });
+    const values = parsed(text).log.entries.map((item) => item.request.headers[0]?.value);
+    expect(values[1]).toBe('kkkkkkkkk1');
+    expect(values[0]).toMatch(/^<v\d+>$/);
+    expect(values[2]).toMatch(/^<v\d+>$/);
+  });
+
+  test('a query value is kept only when it is one of the chosen', async () => {
+    const input = entries(
+      entry({}, {}, { url: 'https://example.com/item?id=77' }),
+      entry({}, {}, { url: 'https://example.com/item?id=78' }),
+    );
+    const { text } = await run(input, {
+      choices: { keepHeaders: [], keepQuery: [{ name: 'id', values: ['78'] }], realTimes: false },
+    });
+    expect(parsed(text).log.entries.map((item) => item.request.url)).toEqual([
+      'https://example.com/item?id={v1}',
+      'https://example.com/item?id=78',
+    ]);
+  });
+
+  test('says where an address stands that is inside a header', async () => {
+    const input = entries(
+      entry({}, {}, { headers: [{ name: 'Referer', value: 'https://example.com/a?next=abc' }] }),
+    );
+    const { summary } = await run(input, { collect: { kind: 'query', name: 'next' } });
+    expect(summary.collected[0]?.where).toBe('address in a request header');
   });
 });

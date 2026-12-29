@@ -330,7 +330,11 @@ describe('times and choices', () => {
     const plainRun = await run(input);
     expect(plainRun.text).not.toContain('abc-123');
     const chosen = await run(input, {
-      choices: { keepHeaders: ['x-trace'], keepQuery: ['id'], realTimes: false },
+      choices: {
+        keepHeaders: [{ name: 'x-trace', values: ['abc-123'] }],
+        keepQuery: [{ name: 'id', values: ['77'] }],
+        realTimes: false,
+      },
     });
     const entry = first(chosen.text);
     expect(entry.request.headers).toEqual([{ name: 'x-trace', value: 'abc-123' }]);

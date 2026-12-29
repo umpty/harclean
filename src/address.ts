@@ -120,7 +120,7 @@ function cleanPair(cx: Context, raw: string): Pair {
   const rawValue = equals < 0 ? '' : raw.slice(equals + 1);
   const original = decoded(rawName);
   cx.offer('query', original, decoded(rawValue));
-  if (cx.keepsQuery(original)) {
+  if (cx.keepsQuery(original, decoded(rawValue))) {
     cx.count('choice:query values');
     return { name: rawName, value: rawValue };
   }

@@ -207,7 +207,11 @@ function origin(cx: Context, value: string): string | undefined {
 }
 
 function address(cx: Context, value: string): string | undefined {
-  return cleanUrl(cx, value.trim()).url;
+  const before = cx.place;
+  cx.place = `address in a ${before}`;
+  const url = cleanUrl(cx, value.trim()).url;
+  cx.place = before;
+  return url;
 }
 
 function host(cx: Context, value: string): string | undefined {
@@ -365,7 +369,7 @@ export type Header = { readonly name: string; readonly value: string };
 export function cleanHeader(cx: Context, rawName: string, rawValue: string): Header {
   const lower = rawName.trim().toLowerCase();
   cx.offer('header', lower, rawValue);
-  if (cx.keepsHeader(lower) && /^:?[a-z0-9_-]{1,64}$/.test(lower)) {
+  if (cx.keepsHeader(lower, rawValue) && /^:?[a-z0-9_-]{1,64}$/.test(lower)) {
     cx.count('choice:header values');
     return { name: lower, value: rawValue };
   }
