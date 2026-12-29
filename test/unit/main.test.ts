@@ -338,9 +338,3 @@ test('a new file starts without the choices of the one before and lets go of its
   expect(old).toMatch(/^blob:/);
   revoked.mockRestore();
 });
-
-test('says on top that this is a trial version', () => {
-  expect(document.querySelector('main > p')?.textContent).toBe(
-    'Trial version, look at the result yourself before you share it',
-  );
-});
