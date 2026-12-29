@@ -254,11 +254,3 @@ body {
 .action:active {
   background: var(--accent-hover);
 }
-
-.trial {
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-thin) solid var(--warning);
-  border-radius: var(--radius-small);
-  color: var(--warning);
-  font-size: var(--text-small);
-}

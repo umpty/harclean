@@ -4,8 +4,6 @@
 
 Makes a HAR file safe to share by keeping only what is known to be harmless.
 
-Not released yet.
-
 ## Install and update
 
 Open <https://umpty.github.io/harclean/>. A reload is the update.
@@ -34,7 +32,7 @@ What stays is on a short list. Everything else becomes a label such as `<v17>` o
 | Bodies | the shape of JSON, forms and multipart forms, text lengths rounded up to a power of two | every value, keys that are not common words, all other kinds of body |
 | Times | offsets from the first request, in UTC | real dates and time zones |
 | Sizes | rounded up to a power of two (at least 8): the sizes of requests and answers, bodies, transfers and `Content-Length` | exact sizes |
-| Failed requests | status, and the text of the failure when it is on a fixed list of `net::ERR_` names, else `net::ERR_FAILED` | other texts of errors |
+| Failed requests | status, and the text of the failure when it is on a fixed list of `net::ERR_` names, else `net::ERR_FAILED`; with status 0 and no recorded reason the status text is `no answer recorded` | other texts of errors |
 | Everything else | status, timings | cookies, addresses of servers, comments, unknown fields, messages of web sockets |
 
 The page lists the names it hid. Show reveals a name on the page only. Keep first shows every value it would release, in full, with where it stands and in how many requests, and says when a value looks like a secret. Only a second click keeps it. Every choice, with its values, stays listed beside Download, and Keep real times is a choice too. Every change takes Download away until the new result is ready and read again. The file is always offered as `recording-clean.har`, whatever the original was called.
