@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, server } from 'vitest/browser';
 import '../../src/tokens.css';
 
 const text = 4.5;
@@ -47,7 +47,7 @@ function contrast(one: string, other: string): number {
   return (high + 0.05) / (low + 0.05);
 }
 
-describe.each(['light', 'dark'])('%s', (scheme) => {
+describe.skipIf(server.browser !== 'chromium').each(['light', 'dark'])('%s', (scheme) => {
   beforeAll(async () => {
     const features = [{ name: 'prefers-color-scheme', value: scheme }];
     await cdp().send('Emulation.setEmulatedMedia', { features });

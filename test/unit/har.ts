@@ -67,6 +67,7 @@ export const session: Template = (slot) => ({
         comment: slot('entry note'),
         _initiator: { type: slot('script'), url: slot('https://secret.internal/a.js') },
         _resourceType: 'xhr',
+        _priority: slot('High'),
         _webSocketMessages: [{ type: 'send', time: 1, opcode: 1, data: slot('ws message') }],
         _securityDetails: { subjectName: slot('subject') },
         request: {
@@ -110,12 +111,13 @@ export const session: Template = (slot) => ({
           status: 200,
           statusText: slot('OK'),
           httpVersion: 'HTTP/1.1',
+          _error: slot('net::ERR_FAILED'),
           cookies: [{ name: slot('sid'), value: slot('set cookie value') }],
           headers: [
             { name: 'Content-Type', value: 'application/json' },
             {
               name: 'Set-Cookie',
-              value: `${slot('sid')}=${slot('session value')}; Path=/${slot('cookie path')}; HttpOnly; Secure; SameSite=Lax; Expires=${slot('Wed, 21 Oct 2026 07:28:00 GMT')}`,
+              value: `${slot('sid')}=${slot('session value')}; Path=/${slot('cookie path')}; HttpOnly; Secure; SameSite=${slot('Lax')}; Expires=${slot('Wed, 21 Oct 2026 07:28:00 GMT')}`,
             },
             { name: 'Location', value: `https://${slot('sub')}.example.com/${slot('next')}` },
             { name: 'Cache-Control', value: `no-cache, max-age=60, ${slot('custom-directive')}` },

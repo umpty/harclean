@@ -3,6 +3,7 @@ import { isShape, shapeBody } from './body.ts';
 import type { Context } from './context.ts';
 import { cleanHeader, type Header, mediaOut } from './headers.ts';
 import { HarError, type Json, Oversize, type Schema } from './json.ts';
+import { roundUp } from './sizes.ts';
 
 const scalar: Schema = { scalar: true };
 const map = (keys: Readonly<Record<string, Schema>>): ReadonlyMap<string, Schema> =>
@@ -30,6 +31,7 @@ const response: Schema = {
     bodySize: scalar,
     redirectURL: scalar,
     _transferSize: scalar,
+    _error: scalar,
     content: {
       keys: map({
         size: scalar,
@@ -92,6 +94,17 @@ const droppedKinds: ReadonlyMap<string, string> = new Map([
   ['browser', 'browser names'],
   ['creator', 'tool names'],
 ]);
+
+const failures: ReadonlySet<string> = new Set(
+  `ERR_FAILED ERR_ABORTED ERR_BLOCKED_BY_CLIENT ERR_BLOCKED_BY_CSP ERR_BLOCKED_BY_RESPONSE ERR_BLOCKED_BY_ORB ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS
+ERR_CONNECTION_REFUSED ERR_CONNECTION_RESET ERR_CONNECTION_CLOSED ERR_CONNECTION_TIMED_OUT ERR_CONNECTION_FAILED ERR_CONNECTION_ABORTED
+ERR_NAME_NOT_RESOLVED ERR_NAME_RESOLUTION_FAILED ERR_ADDRESS_UNREACHABLE ERR_ADDRESS_INVALID ERR_INTERNET_DISCONNECTED ERR_NETWORK_CHANGED ERR_NETWORK_ACCESS_DENIED
+ERR_TIMED_OUT ERR_CERT_AUTHORITY_INVALID ERR_CERT_COMMON_NAME_INVALID ERR_CERT_DATE_INVALID ERR_CERT_INVALID ERR_CERT_REVOKED ERR_CERT_WEAK_KEY ERR_SSL_PROTOCOL_ERROR ERR_SSL_VERSION_OR_CIPHER_MISMATCH ERR_BAD_SSL_CLIENT_AUTH_CERT
+ERR_UNSAFE_PORT ERR_UNSAFE_REDIRECT ERR_TOO_MANY_REDIRECTS ERR_INVALID_REDIRECT ERR_INVALID_URL ERR_UNKNOWN_URL_SCHEME ERR_DISALLOWED_URL_SCHEME ERR_EMPTY_RESPONSE ERR_INVALID_RESPONSE ERR_CONTENT_LENGTH_MISMATCH ERR_INCOMPLETE_CHUNKED_ENCODING
+ERR_PROXY_CONNECTION_FAILED ERR_TUNNEL_CONNECTION_FAILED ERR_HTTP2_PROTOCOL_ERROR ERR_QUIC_PROTOCOL_ERROR ERR_INSUFFICIENT_RESOURCES ERR_ACCESS_DENIED ERR_FILE_NOT_FOUND ERR_CACHE_MISS ERR_TEMPORARILY_THROTTLED ERR_BLOCKED_BY_ADMINISTRATOR ERR_CLEARTEXT_NOT_PERMITTED`
+    .split(/\s+/)
+    .map((name) => `net::${name}`),
+);
 
 const quiet: ReadonlySet<string> = new Set(['queryString', 'cache', 'version', 'statusText']);
 
@@ -205,6 +218,10 @@ function count(value: Json | undefined, fallback: number): number {
     : fallback;
 }
 
+function sized(value: Json | undefined, fallback: number): number {
+  return roundUp(count(value, fallback));
+}
+
 function list(value: Json | undefined): readonly Json[] {
   return Array.isArray(value) ? value : [];
 }
@@ -244,14 +261,16 @@ export class Cleaner {
     const parsed = typeof value === 'string' ? Date.parse(value) : Number.NaN;
     const valid = Number.isFinite(parsed);
     if (this.cx.choices.realTimes && !this.cx.check) {
-      return new Date(valid ? parsed : epoch).toISOString();
+      const real = new Date(valid ? parsed : epoch);
+      return Number.isFinite(real.getTime()) ? real.toISOString() : new Date(epoch).toISOString();
     }
-    if (this.cx.origin === undefined) {
-      this.cx.origin = valid ? parsed : epoch;
+    if (valid && this.cx.origin === undefined) {
+      this.cx.origin = parsed;
     }
-    const moved = epoch + (valid ? parsed - this.cx.origin : 0);
+    const moved = valid && this.cx.origin !== undefined ? epoch + (parsed - this.cx.origin) : epoch;
     this.cx.count('removed:real dates and time zones');
-    return new Date(moved).toISOString();
+    const date = new Date(moved);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : new Date(epoch).toISOString();
   }
 
   private ordinal(
@@ -298,7 +317,8 @@ export class Cleaner {
     });
   }
 
-  private headers(value: Json | undefined): Header[] {
+  private headers(value: Json | undefined, place: string): Header[] {
+    this.cx.place = place;
     const out: Header[] = [];
     for (const item of list(value)) {
       const header = map2(item);
@@ -314,6 +334,20 @@ export class Cleaner {
       out.push(cleanHeader(this.cx, name, typeof content === 'string' ? content : ''));
     }
     return out;
+  }
+
+  /** The text by which the developer tools show a request that failed, from a fixed list, or a general one. */
+  private failure(status: number, raw: Json | undefined): string | undefined {
+    if (typeof raw === 'string' && failures.has(raw)) {
+      return raw;
+    }
+    const written = (typeof raw === 'string' && raw !== '') || raw instanceof Oversize;
+    return written || status === 0 ? 'net::ERR_FAILED' : undefined;
+  }
+
+  private redirected(address: string): string {
+    this.cx.place = 'redirect address';
+    return cleanUrl(this.cx, address).url;
   }
 
   private body(mimeRaw: string, value: Json | undefined, base64: boolean): string | undefined {
@@ -350,10 +384,18 @@ export class Cleaner {
       throw new HarError(`entry ${number} has no request or no response`);
     }
     const address = text(req.get('url'));
-    if (address === undefined) {
+    const tooLong = req.get('url') instanceof Oversize;
+    if (address === undefined && !tooLong) {
       throw new HarError(`entry ${number} has no address`);
     }
-    const url = cleanUrl(this.cx, address);
+    this.cx.place = 'request address';
+    const url =
+      address === undefined
+        ? {
+            url: `data:${this.cx.hide('an address that is too long', 'curly', 'path parts')}`,
+            query: [],
+          }
+        : cleanUrl(this.cx, address);
     const query: Pair[] = [...url.query];
     const method = text(req.get('method'))?.toUpperCase() ?? 'GET';
     const post = map2(req.get('postData'));
@@ -367,6 +409,7 @@ export class Cleaner {
         : this.body(contentMime, content.get('text'), text(content.get('encoding')) === 'base64');
     const status = count(res.get('status'), 0);
     const redirect = text(res.get('redirectURL'));
+    const failure = this.failure(status, res.get('_error'));
     const timings = map2(entry.get('timings'));
     const pageref = this.ordinal(this.pages, entry.get('pageref'), 'page_', /^page_[1-9]\d*$/);
     const connection = this.ordinal(this.connections, entry.get('connection'), 'c', /^c[1-9]\d*$/);
@@ -387,7 +430,7 @@ export class Cleaner {
         httpVersion:
           requestVersion !== undefined && versions.has(requestVersion) ? requestVersion : 'unknown',
         cookies: [],
-        headers: this.headers(req.get('headers')),
+        headers: this.headers(req.get('headers'), 'request header'),
         queryString: query,
         ...(post !== undefined && {
           postData: {
@@ -395,8 +438,8 @@ export class Cleaner {
             ...(postText !== undefined && { text: postText }),
           },
         }),
-        headersSize: count(req.get('headersSize'), -1),
-        bodySize: count(req.get('bodySize'), -1),
+        headersSize: sized(req.get('headersSize'), -1),
+        bodySize: sized(req.get('bodySize'), -1),
       },
       response: {
         status: status >= 0 && status <= 999 ? Math.trunc(status) : 0,
@@ -406,18 +449,18 @@ export class Cleaner {
             ? responseVersion
             : 'unknown',
         cookies: [],
-        headers: this.headers(res.get('headers')),
+        headers: this.headers(res.get('headers'), 'response header'),
         content: {
-          size: count(content?.get('size'), -1),
+          size: sized(content?.get('size'), -1),
           mimeType: mediaOut(this.cx, contentMime === '' ? 'unknown/unknown' : contentMime),
-          ...(compression !== undefined && { compression: count(compression, 0) }),
+          ...(compression !== undefined && { compression: sized(compression, 0) }),
           ...(contentText !== undefined && { text: contentText }),
         },
-        redirectURL:
-          redirect === undefined || redirect === '' ? '' : cleanUrl(this.cx, redirect).url,
-        headersSize: count(res.get('headersSize'), -1),
-        bodySize: count(res.get('bodySize'), -1),
-        ...(transfer !== undefined && { _transferSize: count(transfer, -1) }),
+        redirectURL: redirect === undefined || redirect === '' ? '' : this.redirected(redirect),
+        headersSize: sized(res.get('headersSize'), -1),
+        bodySize: sized(res.get('bodySize'), -1),
+        ...(transfer !== undefined && { _transferSize: sized(transfer, -1) }),
+        ...(failure !== undefined && { _error: failure }),
       },
       cache: {},
       timings: {

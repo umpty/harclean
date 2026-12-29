@@ -1,5 +1,6 @@
 import { cleanHost, cleanOrigin, cleanPath, cleanUrl, nameOut } from './address.ts';
 import type { Context } from './context.ts';
+import { roundUp } from './sizes.ts';
 
 const list = (text: string): ReadonlySet<string> =>
   new Set(text.split(/\s+/).filter((word) => word !== ''));
@@ -68,6 +69,10 @@ const trailerValues = list('trailers');
 type Policy = (cx: Context, value: string) => string | undefined;
 
 const digits = /^\d{1,11}$/;
+
+function size(_: Context, value: string): string | undefined {
+  return digits.test(value.trim()) ? String(roundUp(Number(value.trim()))) : undefined;
+}
 
 function number(_: Context, value: string): string | undefined {
   return digits.test(value.trim()) ? value.trim() : undefined;
@@ -299,7 +304,7 @@ function setCookie(cx: Context, value: string): string | undefined {
 const table = new Map<string, Policy>([
   ['content-type', contentType],
   ['accept', accept],
-  ['content-length', number],
+  ['content-length', size],
   ['age', number],
   ['access-control-max-age', number],
   ['sec-websocket-version', number],
@@ -359,7 +364,8 @@ export type Header = { readonly name: string; readonly value: string };
 /** Keeps a name that is known, with a value only where the value can be told to be harmless. */
 export function cleanHeader(cx: Context, rawName: string, rawValue: string): Header {
   const lower = rawName.trim().toLowerCase();
-  if (cx.keepsHeader(lower) && /^:?[a-z0-9-]{1,64}$/.test(lower)) {
+  cx.offer('header', lower, rawValue);
+  if (cx.keepsHeader(lower) && /^:?[a-z0-9_-]{1,64}$/.test(lower)) {
     cx.count('choice:header values');
     return { name: lower, value: rawValue };
   }

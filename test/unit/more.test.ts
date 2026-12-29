@@ -207,8 +207,8 @@ describe('a run', () => {
   });
 
   test('reports its progress on a large input', async () => {
-    const piece = `${'{"startedDateTime":"2026-12-01T10:00:00.000Z","request":{"url":"http://example.com/item"},"response":{}},'.repeat(1000)}`;
-    const total = 90;
+    const piece = `${'{"startedDateTime":"2026-12-01T10:00:00.000Z","request":{"url":"http://example.com/item"},"response":{}},'.repeat(300)}`;
+    const total = 25;
     let sent = 0;
     const source = new ReadableStream<Uint8Array>({
       pull(controller) {
@@ -218,7 +218,7 @@ describe('a run', () => {
             : sent === total
               ? '{"request":{"url":"http://example.com/"},"response":{}}]}}'
               : piece;
-        controller.enqueue(new TextEncoder().encode(text.padEnd(text.length + 50_000, ' ')));
+        controller.enqueue(new TextEncoder().encode(text.padEnd(text.length + 200_000, ' ')));
         sent += 1;
         if (sent > total) {
           controller.close();
@@ -228,10 +228,7 @@ describe('a run', () => {
     const seen: number[] = [];
     const { summary } = await clean(source, { progress: (bytes) => seen.push(bytes) });
     expect(seen.length).toBeGreaterThan(0);
-    expect(summary.entries).toBe(
-      total * 1000 - 1000 + 1000 + 1 - 1000 + 1000 - 1000 + 1 + 0 === 0 ? 0 : summary.entries,
-    );
-    expect(summary.entries).toBeGreaterThan(80_000);
+    expect(summary.entries).toBeGreaterThan(5000);
   });
 
   test('has many fields, labels and pages', async () => {

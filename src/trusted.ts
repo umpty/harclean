@@ -7,11 +7,21 @@ declare global {
   }
 }
 
-const rules: Rules = { createScriptURL: (url) => url };
-
-/** A browser without trusted types takes the address as it is. */
-export function policy(factory: Factory | undefined): Rules {
-  return factory?.createPolicy('harclean', rules) ?? rules;
+/** The only script address that the page accepts is a blob of its own origin, which inherits the policy of the page. */
+export function ownBlob(origin: string): Rules {
+  return {
+    createScriptURL: (url) => {
+      if (url.startsWith(`blob:${origin}/`)) {
+        return url;
+      }
+      throw new TypeError('the page runs scripts only from its own blobs');
+    },
+  };
 }
 
-export const trusted: Rules = policy(window.trustedTypes);
+/** A browser without trusted types takes the address as it is. */
+export function policy(factory: Factory | undefined, origin: string): Rules | undefined {
+  return factory?.createPolicy('default', ownBlob(origin));
+}
+
+export const installed: Rules | undefined = policy(window.trustedTypes, location.origin);
